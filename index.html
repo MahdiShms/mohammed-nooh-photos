@@ -250,7 +250,7 @@
       height: var(--img-h);
       background: var(--surface-2);
       overflow: hidden;
-      cursor: pointer;
+      cursor: zoom-in;
     }
 
     .card-media img {
@@ -259,6 +259,11 @@
       object-fit: cover;
       object-position: center 16%;
       display: block;
+      transition: transform 0.25s ease;
+    }
+
+    .card-media:hover img {
+      transform: scale(1.03);
     }
 
     .card-body {
@@ -415,6 +420,126 @@
     .modal-footer { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
     input[type="file"] { display: none; }
 
+    /* Fullscreen Image Lightbox Preview */
+    .lightbox-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(12, 11, 10, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 120;
+      overscroll-behavior: contain;
+    }
+
+    .lightbox-backdrop.open {
+      display: flex;
+    }
+
+    .lightbox-box {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      max-width: 96vw;
+      max-height: 92dvh;
+      gap: 12px;
+    }
+
+    .lightbox-close {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      background: rgba(25, 23, 22, 0.85);
+      color: #ffffff;
+      font-size: 1.5rem;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 125;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .lightbox-close:hover {
+      background: rgba(55, 51, 49, 0.95);
+    }
+
+    .lightbox-close:active {
+      transform: scale(0.95);
+    }
+
+    .lightbox-img-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 94vw;
+      max-height: calc(90dvh - 64px);
+    }
+
+    .lightbox-img-wrap img {
+      max-width: 94vw;
+      max-height: calc(90dvh - 64px);
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      background: #1c1a18;
+    }
+
+    .lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: rgba(25, 23, 22, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 8px 14px;
+      border-radius: 999px;
+      max-width: 92vw;
+    }
+
+    .lightbox-caption {
+      color: #f3efe9;
+      font-size: 0.86rem;
+      font-weight: 600;
+      max-width: 220px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lightbox-dl-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 34px;
+      padding: 0 14px;
+      border: none;
+      border-radius: 999px;
+      background: var(--dl-blue);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .lightbox-dl-btn:hover {
+      background: var(--dl-blue-hover);
+    }
+
     @media (max-width: 760px) {
       .app-shell { padding-bottom: 92px; }
       header.topbar { grid-template-columns: 84px 1fr 8px; gap: 8px; padding: 10px 12px; }
@@ -498,6 +623,7 @@
     </button>
   </div>
 
+  <!-- Face Search Modal -->
   <div class="modal-backdrop" id="searchModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal">
       <button class="modal-close" id="closeModalBtn" type="button" aria-label="Close">×</button>
@@ -527,6 +653,20 @@
       <div class="modal-footer">
         <button class="btn" id="cancelModalBtn" type="button">إلغاء</button>
         <button class="btn btn-find" id="runSearchBtn" type="button" disabled>بحث</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full Image Lightbox Preview -->
+  <div class="lightbox-backdrop" id="lightboxModal" role="dialog" aria-modal="true" aria-label="Image preview">
+    <button class="lightbox-close" id="closeLightboxBtn" type="button" aria-label="Close">×</button>
+    <div class="lightbox-box">
+      <div class="lightbox-img-wrap">
+        <img id="lightboxImg" alt="Full preview" />
+      </div>
+      <div class="lightbox-bar">
+        <span class="lightbox-caption" id="lightboxCaption"></span>
+        <button class="lightbox-dl-btn" id="lightboxDlBtn" type="button">تحميل</button>
       </div>
     </div>
   </div>
@@ -625,6 +765,7 @@
       let aiLoadingPromise = null;
       let selectedFile = null;
       let previewObjectUrl = null;
+      let lightboxPhoto = null;
 
       const $ = (id) => document.getElementById(id);
 
@@ -656,6 +797,28 @@
         iframe.src = url;
         document.body.appendChild(iframe);
         setTimeout(() => iframe.remove(), 10000);
+      }
+
+      function syncBodyLock() {
+        const searchOpen = $("searchModal").classList.contains("open");
+        const lightboxOpen = $("lightboxModal").classList.contains("open");
+        document.body.classList.toggle("modal-open", searchOpen || lightboxOpen);
+      }
+
+      function openLightbox(photo) {
+        lightboxPhoto = photo;
+        $("lightboxImg").src = "https://drive.google.com/thumbnail?id=" + photo.id + "&sz=w1600";
+        $("lightboxCaption").textContent = photo.name || photo.id;
+        $("lightboxDlBtn").textContent = t("downloadOne");
+        $("lightboxModal").classList.add("open");
+        syncBodyLock();
+      }
+
+      function closeLightbox() {
+        $("lightboxModal").classList.remove("open");
+        $("lightboxImg").removeAttribute("src");
+        lightboxPhoto = null;
+        syncBodyLock();
       }
 
       function clearSelfieMemory() {
@@ -701,6 +864,7 @@
         $("uploadChoiceSub").textContent = t("uploadSub");
         $("cancelModalBtn").textContent = t("cancel");
         $("runSearchBtn").textContent = t("search");
+        $("lightboxDlBtn").textContent = t("downloadOne");
 
         syncToolbar();
 
@@ -761,7 +925,7 @@
           const openUrl = getOpenUrl(photo);
           return (
             '<article class="card" data-id="' + photo.id + '">' +
-              '<div class="card-media" data-open-id="' + photo.id + '">' +
+              '<div class="card-media" data-preview-id="' + photo.id + '">' +
                 '<img src="' + previewUrl + '" loading="lazy" decoding="async" alt="' + (photo.name || "Wedding photo") + '" />' +
               "</div>" +
               '<div class="card-body">' +
@@ -863,13 +1027,13 @@
 
       function openSearchModal() {
         $("searchModal").classList.add("open");
-        document.body.classList.add("modal-open");
+        syncBodyLock();
         if (!aiReady) ensureAiReady().catch(() => {});
       }
 
       function closeSearchModal() {
         $("searchModal").classList.remove("open");
-        document.body.classList.remove("modal-open");
+        syncBodyLock();
       }
 
       $("langToggleBtn").addEventListener("click", () => {
@@ -904,12 +1068,27 @@
           return;
         }
 
-        const mediaEl = e.target.closest("[data-open-id]");
+        const mediaEl = e.target.closest("[data-preview-id]");
         if (!mediaEl) return;
-        const id = mediaEl.getAttribute("data-open-id");
+        const id = mediaEl.getAttribute("data-preview-id");
         const photo = allPhotos.find((p) => p.id === id);
         if (photo) {
-          window.open(getOpenUrl(photo), "_blank", "noopener,noreferrer");
+          openLightbox(photo);
+        }
+      });
+
+      $("closeLightboxBtn").addEventListener("click", closeLightbox);
+      $("lightboxModal").addEventListener("click", (e) => {
+        if (e.target === $("lightboxModal")) closeLightbox();
+      });
+      $("lightboxDlBtn").addEventListener("click", () => {
+        if (lightboxPhoto) triggerSamePageDownload(lightboxPhoto);
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          if ($("lightboxModal").classList.contains("open")) closeLightbox();
+          if ($("searchModal").classList.contains("open")) closeSearchModal();
         }
       });
 
